@@ -2,7 +2,7 @@ const TEXT = {
   idle: ["Ready when you are", "A quick visual check"],
   loading: ["Starting secure check", "This usually takes a few seconds"],
   success: ["You're all set", "Thanks for confirming"],
-  fail: ["That didn't match", "Let's try once more"],
+  fail: ["Verification failed", "This check is complete. Contact support if needed"],
   cancelled: ["Check cancelled", "You can try again anytime"],
   error: ["Having trouble connecting", "Check your connection and try again"],
   round: (a, b) => `Step ${a} of ${b}`,
@@ -45,6 +45,7 @@ async function api(path, body) {
 }
 
 let verified = false;
+let terminalFailure = false;
 function setInline(state, key) {
   const [a, b] = TEXT[key || state] || ["", ""];
   el.box.setAttribute("data-state", state);
@@ -243,7 +244,14 @@ async function playRounds(first) {
     let res;
     try { res = await api("/v1/challenge/answer", { token: data.token, answer: r.answer }); } catch { res = null; }
     if (!res) { leavePop(); setInline("error"); notify({ event: "error", reason: "network" }); return; }
-    if (!res.ok) { await verdict(false, false); leavePop(); setInline("fail"); notify({ event: "fail", reason: res.reason }); return; }
+    if (!res.ok) {
+      terminalFailure = true;
+      await verdict(false, false);
+      leavePop();
+      setInline("fail");
+      notify({ event: "fail", reason: res.reason });
+      return;
+    }
     await verdict(true, res.done === true);
     if (res.done) { leavePop(); setInline("success"); notify({ event: "success", token: res.passToken }); return; }
     data = res;
@@ -251,7 +259,7 @@ async function playRounds(first) {
 }
 
 async function start() {
-  if (busy || verified) return;
+  if (busy || verified || terminalFailure) return;
   busy = true;
   try {
     setInline("loading");

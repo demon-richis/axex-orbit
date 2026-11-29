@@ -199,8 +199,12 @@ test("widget: tapping the wrong ball fails, shows the failed state, and no pass 
     assert.ok(await w.waitFor(() => w.outbox.some((o) => o.msg.event === "fail"), 3000, 16));
     assert.equal(w.outbox.some((o) => o.msg.event === "success"), false);
     assert.equal(w.els.box._attrs["data-state"], "fail");
-    assert.equal(w.els.label.textContent, "That didn't match");
-    assert.equal(w.els.sub.textContent, "Let's try once more");
+    assert.equal(w.els.label.textContent, "Verification failed");
+    assert.equal(w.els.sub.textContent, "This check is complete. Contact support if needed");
+    const startsBeforeRetry = w.outbox.filter((o) => o.msg.event === "request_session").length;
+    w.els.box.dispatch("click", {});
+    await w.tick();
+    assert.equal(w.outbox.filter((o) => o.msg.event === "request_session").length, startsBeforeRetry);
   } finally { await w.cleanup(); }
 });
 
