@@ -19,6 +19,10 @@ test("production rejects missing persistence, weak secrets and insecure origins"
   assert.throws(()=>loadConfig({...production,ALLOWED_ORIGINS:"http://portal.example"}),/HTTPS/);
   assert.throws(()=>loadConfig({...production,ORBIT_PUBLIC_URL:"https://orbit.example/path"}),/origin only/);
   assert.equal(loadConfig(production).production,true);
+  assert.deepEqual(
+    loadConfig({...production,ALLOWED_ORIGINS:"https://axex-guardian-portal.vercel.app"}).allowedOrigins,
+    ["https://axex-guardian-portal.vercel.app"],
+  );
 });
 test("configuration validates numeric and boolean thresholds",()=>{
   assert.throws(()=>loadConfig({PORT:"0"}),/PORT/);
