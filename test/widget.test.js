@@ -116,13 +116,16 @@ async function setup(runId) {
   const sessionFromServer = async () => (await (await nativeFetch(origin + "/v1/session", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + SECRET }, body: JSON.stringify({ userId: UID, guildId: GID, difficulty: "medium" }) })).json()).session;
 
   async function clickBoxAndGiveSession() {
+    const requestCount = outbox.filter((o) => o.msg.event === "request_session").length;
     els.box.dispatch("click", {});
     await tick();
-    const req = outbox.find((o) => o.msg.event === "request_session");
+    const req = outbox.slice().reverse().find((o) => o.msg.event === "request_session");
     assert.ok(req, "frame must ask the parent for a session");
+    assert.equal(outbox.filter((o) => o.msg.event === "request_session").length, requestCount + 1);
     assert.equal(req.o, ORIGIN);
     const session = await sessionFromServer();
     (winHandlers.message || []).forEach((fn) => fn({ source: g.parent, origin: ORIGIN, data: { target: "axex-orbit-frame", cmd: "session", session } }));
+    return session;
   }
 
   // tap like a person: move the mouse along a curve, then press
@@ -142,7 +145,7 @@ async function setup(runId) {
     await app.close();
     for (const [k, d] of Object.entries(saved)) { if (d) Object.defineProperty(g, k, d); else delete g[k]; }
   };
-  return { els, outbox, apiLog, clock, step, waitFor, tick, clickBoxAndGiveSession, tapAt, cleanup, bodyClasses, origin, sendToFrame };
+  return { els, outbox, apiLog, clock, step, waitFor, tick, clickBoxAndGiveSession, sessionFromServer, tapAt, cleanup, bodyClasses, origin, sendToFrame };
 }
 
 test("widget: checkbox -> popup -> tap the right ball -> pass token verified by siteverify", { skip: !supported && "needs node >= 22.15 (module.registerHooks)", timeout: 60000 }, async () => {
@@ -208,22 +211,21 @@ test("widget: tapping the wrong ball fails, shows the failed state, and no pass 
   } finally { await w.cleanup(); }
 });
 
-test("widget: if the page cannot provide a session, the box shows an error and tells the page", { skip: !supported && "needs node >= 22.15", timeout: 30000 }, async () => {
+test("widget: a failed session request can be retried with a fresh session", { skip: !supported && "needs node >= 22.15", timeout: 30000 }, async () => {
   const w = await setup(3);
   try {
     w.els.box.dispatch("click", {});
     await w.tick();
     assert.ok(w.outbox.some((o) => o.msg.event === "request_session"));
     assert.equal(w.els.box._attrs["data-state"], "loading");
+    const staleSession = await w.sessionFromServer();
     w.sendToFrame({ cmd: "session_error" });
     assert.ok(await w.waitFor(() => w.els.box._attrs["data-state"] === "error", 50));
     assert.ok(w.outbox.some((o) => o.msg.event === "error" && o.msg.reason === "session"));
-    // messages from a wrong origin are ignored
-    w.els.box.dispatch("click", {});
-    await w.tick();
-    const before = w.els.box._attrs["data-state"];
-    (globalThis.__noop, 0);
-    assert.equal(before, "loading");
+    const freshSession = await w.clickBoxAndGiveSession();
+    assert.notEqual(freshSession, staleSession);
+    assert.ok(await w.waitFor(() => w.apiLog.some((entry) => entry.path === "/v1/challenge/new")));
+    assert.equal(w.els.box._attrs["data-state"], "loading");
   } finally { await w.cleanup(); }
 });
 

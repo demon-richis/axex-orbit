@@ -57,6 +57,28 @@ test("frame is served with a locked-down CSP limited to allowed origins", async 
   assert.match(r.headers["permissions-policy"], /camera=\(\)/);
 });
 
+test("production portal origin is allowed and the widget uses the canonical embed path", async () => {
+  const portalConfig = loadConfig({
+    ORBIT_SIGNING_KEY: "k".repeat(40),
+    ORBIT_SITE_SECRET: "s".repeat(40),
+    ORBIT_PUBLIC_URL: "https://axex-orbit.onrender.com",
+    ALLOWED_ORIGINS: "https://axex-guardian-portal.vercel.app",
+  });
+  const app = await buildServer(portalConfig);
+  const frame = await app.inject("/widget/frame");
+  assert.equal(frame.statusCode, 200);
+  assert.match(
+    frame.headers["content-security-policy"],
+    /frame-ancestors https:\/\/axex-guardian-portal\.vercel\.app/,
+  );
+  const embed = await app.inject("/widget/embed.js");
+  assert.equal(embed.statusCode, 200);
+  assert.match(embed.headers["content-type"], /javascript/);
+  assert.match(embed.body, /\/widget\/frame/);
+  assert.equal((await app.inject("/embed.js")).statusCode, 404);
+  await app.close();
+});
+
 test("rate limit kicks in for the browser endpoints", async () => {
   const app = await buildServer(config);
   let limited = false;

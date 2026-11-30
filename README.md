@@ -38,7 +38,7 @@ On PostgreSQL failure, do not silently fall back to memory in production. Restor
 Existing /v1/session, /v1/challenge/new, /v1/challenge/frame, /v1/challenge/answer, and /v1/siteverify paths remain unchanged. The server-side Node SDK remains compatible while rejecting unsafe base URLs and weak secrets.
 
 ## Deployment
-Production requires PostgreSQL over TLS, exact HTTPS ALLOWED_ORIGINS, an HTTPS ORBIT_PUBLIC_URL, unique secrets, and a trusted reverse proxy if TRUST_PROXY=1.
+Production requires PostgreSQL over TLS, exact HTTPS ALLOWED_ORIGINS (include `https://axex-guardian-portal.vercel.app` for the portal), an HTTPS ORBIT_PUBLIC_URL, unique secrets, and a trusted reverse proxy if TRUST_PROXY=1. The portal sends `ORBIT_SITE_SECRET` as a Bearer token to `/v1/session` and `/v1/siteverify`; set the same value in the portal's Vercel environment and this service's Render environment.
 Docker runs as the non-root node user. Recommended runtime restrictions are read-only filesystem, dropped capabilities and no-new-privileges.
 
 ## Threat model
