@@ -64,4 +64,4 @@ docker build -t axex-orbit:test .
 - Publish immutable versioned artifacts.
 ## License
 
-AxexOrbit is released under the MIT License. See [LICENSE](LICENSE). The Axex Terms and Privacy Policy are published at [PORTAL URL]/terms and [PORTAL URL]/privacy.
+AxexOrbit is released under the MIT License. See [LICENSE](LICENSE). The AxexOrbit Terms of Use and Privacy Policy are published at [the Terms of Use](https://axex-guardian-portal.vercel.app/legal/orbit/terms) and [the Privacy Policy](https://axex-guardian-portal.vercel.app/legal/orbit/privacy). See the [Axex Legal Documents](https://axex-guardian-portal.vercel.app/legal) hub and [Data Requests and Deletion](https://axex-guardian-portal.vercel.app/legal/data-requests).
