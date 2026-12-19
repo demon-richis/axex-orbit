@@ -35,6 +35,45 @@ export class MemoryStore {
   async close() {}
 }
 
+const SCHEMA_ERROR_MESSAGE = "replay store schema verification failed";
+
+function schemaError() {
+  const error = new Error(SCHEMA_ERROR_MESSAGE);
+  error.code = "ORBIT_STORE_SCHEMA";
+  return error;
+}
+
+export async function verifyPgStoreSchema(pool) {
+  const columns = await pool.query(
+    "SELECT column_name, data_type, is_nullable FROM information_schema.columns " +
+      "WHERE table_schema = current_schema() AND table_name = 'orbit_used_tokens'",
+  );
+  const byName = new Map(columns.rows.map((column) => [column.column_name, column]));
+  const jti = byName.get("jti");
+  const expiresAt = byName.get("expires_at");
+  if (
+    !jti ||
+    jti.data_type !== "text" ||
+    jti.is_nullable !== "NO" ||
+    !expiresAt ||
+    expiresAt.data_type !== "timestamp with time zone" ||
+    expiresAt.is_nullable !== "NO"
+  ) {
+    throw schemaError();
+  }
+
+  const indexes = await pool.query(
+    "SELECT indexdef FROM pg_indexes " +
+      "WHERE schemaname = current_schema() AND tablename = 'orbit_used_tokens' " +
+      "AND indexname = 'orbit_used_tokens_exp'",
+  );
+  const indexDefinition = indexes.rows[0]?.indexdef ?? "";
+  if (!/^CREATE INDEX\s+orbit_used_tokens_exp\s+ON\s+.+(?:USING\s+btree\s+)?\(\s*expires_at\s*\)$/i.test(indexDefinition)) {
+    throw schemaError();
+  }
+  return true;
+}
+
 // The table and index are safe to create on every startup; PostgreSQL serializes DDL
 // and IF NOT EXISTS makes this an idempotent, backwards-compatible migration.
 export class PgStore {
@@ -42,12 +81,20 @@ export class PgStore {
     this.pool = pool;
     this.ops = 0;
     this.ready = (async () => {
-      await pool.query(
-        "CREATE TABLE IF NOT EXISTS orbit_used_tokens (jti text PRIMARY KEY, expires_at timestamptz NOT NULL)",
-      );
-      await pool.query(
-        "CREATE INDEX IF NOT EXISTS orbit_used_tokens_exp ON orbit_used_tokens (expires_at)",
-      );
+      try {
+        await pool.query(
+          "CREATE TABLE IF NOT EXISTS orbit_used_tokens (jti text PRIMARY KEY, expires_at timestamptz NOT NULL)",
+        );
+        await pool.query(
+          "CREATE INDEX IF NOT EXISTS orbit_used_tokens_exp ON orbit_used_tokens (expires_at)",
+        );
+        await verifyPgStoreSchema(pool);
+      } catch (error) {
+        if (error?.code === "ORBIT_STORE_SCHEMA") throw error;
+        const sanitized = new Error("replay store initialization failed");
+        sanitized.code = "ORBIT_STORE_INIT";
+        throw sanitized;
+      }
     })();
     this.cleanupTimer = setInterval(() => {
       this.cleanupExpired().catch(() => {});
